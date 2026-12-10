@@ -15,8 +15,8 @@ jobs:
         run: |
           set -euxo pipefail
           ls -la
-          unzip -o nenek-jamu-ojek-kit.zip
-          rm nenek-jamu-ojek-kit.zip
+          unzip -o nenek-jamu-ojek-kit-v2.zip
+          rm nenek-jamu-ojek-kit-v2.zip
           mkdir -p workflows-copy
           if [ -d .github/workflows ]; then
             for f in .github/workflows/*.yml .github/workflows/*.yaml; do
@@ -33,5 +33,5 @@ jobs:
           git reset -- .github/workflows/
           git checkout -- .github/workflows/ || true
           git status --short
-          git commit -m "Unpack nenek-jamu-ojek-kit" || echo "nothing to commit"
+          git commit -m "Unpack nenek-jamu-ojek-kit v2" || echo "nothing to commit"
           git push
