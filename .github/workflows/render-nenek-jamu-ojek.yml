@@ -1,0 +1,187 @@
+# Render Nenek Jamu Ojek KIT ("Nenek Jamu Ojek yang Dikejar Lebahnya Sendiri", 39_nenek_jamu_ojek,
+# 62.605 s, 1879 frames, 1080x1920 @30fps, narasi timing Piper; suara final TTS D dipasang lokal)
+# di GitHub Actions — pola terbukti render-mercusuar.yml.
+# Test = frame 1106-1124, melintasi dissolve tuangkedua->nahpintas di f1115.
+# Full = 12 job paralel (total 1879 frame). Output frame JPEG per chunk;
+# stitch + mux narasi lokal dengan public/39_nenek_jamu_ojek/vo_track.mp3.
+# Cara pakai: Actions > "Render Nenek Jamu Ojek KIT chunks" > mode test, lalu full.
+# Frame 1110 harus warung kopi tuang gelas kedua; frame 1120 gang pintas papan GANG PINTAS nenek lari masuk.
+# TIDAK ada mining / crypto — ini render video biasa (Remotion + Three.js).
+
+name: Render Nenek Jamu Ojek KIT chunks
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "test = frame 1106-1124 melintasi dissolve f1115 (validasi pipeline); full = 12 rentang paralel, 1879 frame; stills = rentang frame apa pun (input frames)"
+        required: true
+        default: test
+        type: choice
+        options:
+          - test
+          - full
+          - stills
+      frames:
+        description: "mode stills: rentang frame yang di-render, mis. 385-385 (1 frame)"
+        required: false
+        default: "0-69"
+        type: string
+      scale:
+        description: "Skala ukuran output: 1 = 1080x1920; 1.3333 = 1440x2560 (2K)"
+        required: true
+        default: "1"
+        type: choice
+        options:
+          - "1"
+          - "1.3333"
+      chunk_set:
+        description: "Gelombang chunk mode full: all = 12 chunk"
+        required: true
+        default: "all"
+        type: choice
+        options:
+          - "all"
+
+permissions:
+  contents: read
+
+jobs:
+  # ---- Mode test: frame 1106-1124 melintasi dissolve tuangkedua->nahpintas f1115 ----
+  test:
+    if: inputs.mode == 'test'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Install headless-Chrome deps
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libnss3 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libasound2t64 libpango-1.0-0 libcairo2 ffmpeg python3
+      - name: npm ci
+        run: npm ci --no-audit --no-fund
+      - name: Locate chrome-headless-shell
+        run: |
+          CHROME=$(ls node_modules/.remotion/chrome-headless-shell/*/linux64/chrome-headless-shell-linux64/chrome-headless-shell 2>/dev/null | head -1)
+          if [ -z "$CHROME" ]; then npx remotion browser ensure; CHROME=$(ls node_modules/.remotion/chrome-headless-shell/*/linux64/chrome-headless-shell-linux64/chrome-headless-shell | head -1); fi
+          echo "CHROME_EXECUTABLE=$CHROME" >> "$GITHUB_ENV"
+          test -x "$CHROME" && echo "chrome OK: $CHROME" || (echo "chrome NOT FOUND"; exit 1)
+      - name: Render frames 1106-1124
+        env:
+          VIDEO: 39_nenek_jamu_ojek
+          REMOTION_TMP: ${{ github.workspace }}/remotion-tmp
+        run: |
+          node scripts/render-frames-kit.mjs out/kit/frames-test "1106-1124" "${{ inputs.scale }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nenek-jamu-ojek-test
+          path: out/kit/frames-test
+          retention-days: 5
+
+  # ---- Mode stills: rentang frame apa pun (input `frames`) ----
+  stills:
+    if: inputs.mode == 'stills'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Install headless-Chrome deps
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libnss3 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libasound2t64 libpango-1.0-0 libcairo2 ffmpeg python3
+      - name: npm ci
+        run: npm ci --no-audit --no-fund
+      - name: Locate chrome-headless-shell
+        run: |
+          CHROME=$(ls node_modules/.remotion/chrome-headless-shell/*/linux64/chrome-headless-shell-linux64/chrome-headless-shell 2>/dev/null | head -1)
+          if [ -z "$CHROME" ]; then npx remotion browser ensure; CHROME=$(ls node_modules/.remotion/chrome-headless-shell/*/linux64/chrome-headless-shell-linux64/chrome-headless-shell | head -1); fi
+          echo "CHROME_EXECUTABLE=$CHROME" >> "$GITHUB_ENV"
+          test -x "$CHROME" && echo "chrome OK: $CHROME" || (echo "chrome NOT FOUND"; exit 1)
+      - name: Render frames ${{ inputs.frames }}
+        env:
+          VIDEO: 39_nenek_jamu_ojek
+          REMOTION_TMP: ${{ github.workspace }}/remotion-tmp
+        run: |
+          node scripts/render-frames-kit.mjs out/kit/frames-stills "${{ inputs.frames }}" "${{ inputs.scale }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nenek-jamu-ojek-stills
+          path: out/kit/frames-stills
+          retention-days: 5
+
+  # ---- Mode full: 12 job paralel, 1879 frame (0..1878) ----
+  render:
+    if: inputs.mode == 'full'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - chunk: "c01"
+            range: "0-156"
+          - chunk: "c02"
+            range: "157-313"
+          - chunk: "c03"
+            range: "314-470"
+          - chunk: "c04"
+            range: "471-627"
+          - chunk: "c05"
+            range: "628-784"
+          - chunk: "c06"
+            range: "785-941"
+          - chunk: "c07"
+            range: "942-1098"
+          - chunk: "c08"
+            range: "1099-1255"
+          - chunk: "c09"
+            range: "1256-1412"
+          - chunk: "c10"
+            range: "1413-1569"
+          - chunk: "c11"
+            range: "1570-1726"
+          - chunk: "c12"
+            range: "1727-1878"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Install headless-Chrome deps
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libnss3 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libasound2t64 libpango-1.0-0 libcairo2 ffmpeg python3
+      - name: npm ci
+        run: npm ci --no-audit --no-fund
+      - name: Locate chrome-headless-shell
+        run: |
+          CHROME=$(ls node_modules/.remotion/chrome-headless-shell/*/linux64/chrome-headless-shell-linux64/chrome-headless-shell 2>/dev/null | head -1)
+          if [ -z "$CHROME" ]; then npx remotion browser ensure; CHROME=$(ls node_modules/.remotion/chrome-headless-shell/*/linux64/chrome-headless-shell-linux64/chrome-headless-shell | head -1); fi
+          echo "CHROME_EXECUTABLE=$CHROME" >> "$GITHUB_ENV"
+          test -x "$CHROME" && echo "chrome OK: $CHROME" || (echo "chrome NOT FOUND"; exit 1)
+      - name: Render frames ${{ matrix.chunk }} (${{ matrix.range }})
+        env:
+          VIDEO: 39_nenek_jamu_ojek
+          REMOTION_TMP: ${{ github.workspace }}/remotion-tmp
+        run: |
+          node scripts/render-frames-kit.mjs out/kit/frames-${{ matrix.chunk }} "${{ matrix.range }}" "${{ inputs.scale }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nenek-jamu-ojek-${{ matrix.chunk }}
+          path: out/kit/frames-${{ matrix.chunk }}
+          retention-days: 5
